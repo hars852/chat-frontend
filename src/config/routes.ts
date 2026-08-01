@@ -1,0 +1,1 @@
+export const routes = { login: '/login', signup: '/signup', register: '/register', forgotPassword: '/forgot-password', resetPassword: '/reset-password', home: '/', chat: '/chat', profile: '/profile', settings: '/settings', notifications: '/notifications' } as const
