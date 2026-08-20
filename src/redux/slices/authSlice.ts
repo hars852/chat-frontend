@@ -13,7 +13,31 @@ export const register = createAsyncThunk('auth/register', async (body: Record<st
   try { return session((await authApi.register(body)).data.data) } catch (error) { return rejectWithValue(messageOf(error)) }
 })
 export const restoreSession = createAsyncThunk('auth/restore', async (_, { rejectWithValue }) => {
-  try { const accessToken = (await authApi.refresh()).data.data.accessToken as string; token.set(accessToken); const user = (await authApi.me()).data.data as User; return { user, accessToken } } catch (error) { return rejectWithValue(messageOf(error)) }
+  try {
+    const stored = token.get()
+    // If we have a token, check if it is still valid (not expired)
+    if (stored) {
+      try {
+        const { exp } = JSON.parse(atob(stored.split('.')[1])) as { exp: number }
+        const isValid = exp * 1000 > Date.now() + 10_000 // 10s buffer
+        if (isValid) {
+          // Token still valid — just fetch the user profile directly
+          const user = (await authApi.me()).data.data as User
+          return { user, accessToken: stored }
+        }
+      } catch {
+        // Malformed token — fall through to refresh
+      }
+    }
+    // Token missing or expired — use httpOnly refresh cookie to get a new token
+    const accessToken = (await authApi.refresh()).data.data.accessToken as string
+    token.set(accessToken)
+    const user = (await authApi.me()).data.data as User
+    return { user, accessToken }
+  } catch (error) {
+    token.clear()
+    return rejectWithValue(messageOf(error))
+  }
 })
 export const logout = createAsyncThunk('auth/logout', async (_, { rejectWithValue }) => { try { await authApi.logout() } catch (error) { return rejectWithValue(messageOf(error)) } })
 const initialState: AuthState = { user: null, accessToken: token.get(), isAuthenticated: Boolean(token.get()), isLoading: false, error: null, initialized: false }
